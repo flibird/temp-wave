@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Temperature History</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: Arial, sans-serif; margin: 10px; background: #f0f0f0; }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    h1 { margin: 0; color: #333; font-size: 20px; }
+    .nav { display: flex; gap: 5px; }
+    .nav a { padding: 5px 12px; font-size: 14px; background: #2196F3; color: white; text-decoration: none; border-radius: 3px; }
+    .nav a.active { background: #1565C0; }
+    .controls { background: white; padding: 10px; border-radius: 8px; margin-bottom: 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .controls label { display: flex; align-items: center; gap: 5px; font-size: 14px; }
+    .controls input { padding: 5px; border: 1px solid #ccc; border-radius: 3px; font-size: 14px; }
+    .controls button { padding: 6px 12px; font-size: 14px; background: #4CAF50; color: white; border: none; border-radius: 3px; cursor: pointer; }
+    .controls button:hover { background: #45a049; }
+    .controls span { font-size: 14px; color: #666; }
+    .chart-container { width: 80%; height: 60%; margin: 0 auto; background: white; padding: 10px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>Temperature History</h1>
+    <div class="nav">
+      <a href="/">Real-time</a>
+      <a href="/config.html">Config</a>
+      <a href="/history.html" class="active">History</a>
+      <a href="#" onclick="logout()">Logout</a>
+    </div>
+  </div>
+  <div class="controls">
+    <label>Start: <input type="datetime-local" id="time1"></label>
+    <label>End: <input type="datetime-local" id="time2"></label>
+    <button onclick="loadData()">Query</button>
+    <span id="info"></span>
+  </div>
+  <script>
+    const now = new Date();
+    const oneDayAgo = new Date(now.getTime() - 86400000);
+    document.getElementById('time1').value = oneDayAgo.toISOString().slice(0, 16);
+    document.getElementById('time2').value = now.toISOString().slice(0, 16);
+  </script>
+  <div class="chart-container">
+    <canvas id="compareChart"></canvas>
+  </div>
+  <script>
+    const token = localStorage.getItem('token');
+    if (!token) {
+      window.location.href = '/login.html';
+    }
+
+    function logout() {
+      localStorage.removeItem('token');
+      window.location.href = '/login.html';
+    }
+
+    const ctx = document.getElementById('compareChart').getContext('2d');
+    let chart = null;
+
+    function getSavedConfig() {
+      const saved = localStorage.getItem('chartConfig');
+      return saved ? JSON.parse(saved) : { xMin: 0, xMax: 5000, yMin: 20, yMax: 35 };
+    }
+
+    function createChart(datasets) {
+      if (chart) chart.destroy();
+      const config = getSavedConfig();
+      const formatted = datasets.map(ds => ({
+        label: ds.label,
+        data: ds.data.map((v, i) => ({ x: i, y: v })),
+        borderColor: ds.borderColor,
+        backgroundColor: ds.backgroundColor,
+        borderWidth: ds.borderWidth,
+        tension: ds.tension,
+        fill: false,
+        pointRadius: 3,
+        hitRadius: 10
+      }));
+      chart = new Chart(ctx, {
+        type: 'line',
+        data: { datasets: formatted },
+        options: {
+          responsive: true,
+          animation: false,
+          interaction: {
+            mode: 'nearest',
+            axis: 'x',
+            intersect: false
+          },
+          scales: {
+            x: { 
+              type: 'linear',
+              title: { display: true, text: 'Depth (m)' },
+              min: config.xMin,
+              max: config.xMax
+            },
+            y: { 
+              title: { display: true, text: 'Temperature (°C)' },
+              min: config.yMin,
+              max: config.yMax
+            }
+          }
+        },
+        plugins: {
+          tooltip: {
+            enabled: true,
+            mode: 'index',
+            intersect: false,
+            filter: function(tooltipItem) {
+              return true;
+            },
+            callbacks: {
+              title: function(context) {
+                return '深度: ' + context[0].parsed.x.toFixed(0) + 'm';
+              },
+              label: function(context) {
+                return context.dataset.label + ': ' + context.parsed.y.toFixed(2) + '   °C';
+              }
+            }
+          }
+        }
+      });
+    }
+
+    async function loadData() {
+      const time1 = document.getElementById('time1').value;
+      const time2 = document.getElementById('time2').value;
+      if (!time1 || !time2) return alert('Please select both times');
+
+      const url = `/api/history?start=${encodeURIComponent(time1)}&end=${encodeURIComponent(time2)}&limit=10`;
+      const res = await fetch(url, { headers: { 'Authorization': 'Bearer ' + token } });
+      const dataList = await res.json();
+
+      const colors = ['#2196F3', '#FF5722', '#4CAF50', '#9C27B0', '#FF9800', '#00BCD4', '#E91E63', '#795548', '#607D8B', '#3F51B5'];
+      const datasets = dataList.map((data, idx) => ({
+        label: new Date(data.timestamp).toLocaleString(),
+        data: data.temps,
+        borderColor: colors[idx % colors.length],
+        backgroundColor: colors[idx % colors.length] + '20',
+        borderWidth: 1,
+        tension: 0.1,
+        fill: false,
+        pointRadius: 3,
+        hitRadius: 10
+      }));
+
+      document.getElementById('info').textContent = datasets.length > 0 ? `Total: ${datasets.length} curves` : 'No data found';
+      if (datasets.length > 0) {
+        createChart(datasets);
+      }
+    }
+
+    loadData();
+  </script>
+</body>
+</html>

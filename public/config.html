@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Config - Depth-Temperature</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: Arial, sans-serif; margin: 10px; background: #f0f0f0; }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    h1 { margin: 0; color: #333; font-size: 20px; }
+    .nav { display: flex; gap: 5px; }
+    .nav a { padding: 5px 12px; font-size: 14px; background: #2196F3; color: white; text-decoration: none; border-radius: 3px; }
+    .nav a.active { background: #1565C0; }
+    .config-box { background: white; padding: 20px; border-radius: 8px; max-width: 500px; margin: 0 auto; }
+    .config-section { margin-bottom: 25px; }
+    .config-section h2 { font-size: 16px; color: #333; margin-bottom: 15px; padding-bottom: 5px; border-bottom: 1px solid #eee; }
+    .input-group { margin-bottom: 15px; }
+    .input-group label { display: block; font-size: 14px; font-weight: bold; margin-bottom: 8px; }
+    .input-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+    .input-row input[type="range"] { flex: 1; }
+    .input-row input[type="number"] { width: 80px; padding: 5px; border: 1px solid #ccc; border-radius: 3px; font-size: 14px; }
+    .input-row span { font-size: 14px; color: #666; min-width: 30px; }
+    .save-btn { width: 100%; padding: 12px; background: #4CAF50; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 16px; }
+    .save-btn:hover { background: #45a049; }
+    .preview { margin-top: 20px; padding: 15px; background: #f5f5f5; border-radius: 4px; }
+    .preview h3 { font-size: 14px; margin: 0 0 10px 0; }
+    .preview-item { font-size: 14px; color: #666; margin-bottom: 5px; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>Chart Config</h1>
+    <div class="nav">
+      <a href="/">Real-time</a>
+      <a href="/history.html">History</a>
+      <a href="#" onclick="logout()">Logout</a>
+    </div>
+  </div>
+  <div class="config-box">
+    <div class="config-section">
+      <h2>X Axis (Depth)</h2>
+      <div class="input-group">
+        <label>Min Depth</label>
+        <div class="input-row">
+          <input type="range" id="xMinRange" min="0" max="5000" value="0" oninput="syncInput('xMin')">
+          <input type="number" id="xMin" min="0" max="5000" value="0" oninput="syncRange('xMin')">
+          <span>m</span>
+        </div>
+      </div>
+      <div class="input-group">
+        <label>Max Depth</label>
+        <div class="input-row">
+          <input type="range" id="xMaxRange" min="0" max="5000" value="5000" oninput="syncInput('xMax')">
+          <input type="number" id="xMax" min="0" max="5000" value="5000" oninput="syncRange('xMax')">
+          <span>m</span>
+        </div>
+      </div>
+    </div>
+    <div class="config-section">
+      <h2>Y Axis (Temperature)</h2>
+      <div class="input-group">
+        <label>Min Temperature</label>
+        <div class="input-row">
+          <input type="range" id="yMinRange" min="0" max="50" value="20" oninput="syncInput('yMin')">
+          <input type="number" id="yMin" min="0" max="50" value="20" oninput="syncRange('yMin')">
+          <span>°C</span>
+        </div>
+      </div>
+      <div class="input-group">
+        <label>Max Temperature</label>
+        <div class="input-row">
+          <input type="range" id="yMaxRange" min="0" max="50" value="35" oninput="syncInput('yMax')">
+          <input type="number" id="yMax" min="0" max="50" value="35" oninput="syncRange('yMax')">
+          <span>°C</span>
+        </div>
+      </div>
+    </div>
+    <button class="save-btn" onclick="saveConfig()">Save Config</button>
+    <div class="preview">
+      <h3>Current Settings</h3>
+      <div class="preview-item" id="previewX">X Axis: 0 - 5000 m</div>
+      <div class="preview-item" id="previewY">Y Axis: 20 - 35 °C</div>
+    </div>
+  </div>
+  <script>
+    const token = localStorage.getItem('token');
+    if (!token) {
+      window.location.href = '/login.html';
+    }
+
+    function logout() {
+      localStorage.removeItem('token');
+      window.location.href = '/login.html';
+    }
+
+    function syncInput(id) {
+      const range = document.getElementById(id + 'Range');
+      const num = document.getElementById(id);
+      num.value = range.value;
+      updatePreview();
+    }
+
+    function syncRange(id) {
+      const range = document.getElementById(id + 'Range');
+      const num = document.getElementById(id);
+      range.value = num.value;
+      updatePreview();
+    }
+
+    function updatePreview() {
+      const xMin = document.getElementById('xMin').value;
+      const xMax = document.getElementById('xMax').value;
+      const yMin = document.getElementById('yMin').value;
+      const yMax = document.getElementById('yMax').value;
+      document.getElementById('previewX').textContent = `X Axis: ${xMin} - ${xMax} m`;
+      document.getElementById('previewY').textContent = `Y Axis: ${yMin} - ${yMax} °C`;
+    }
+
+    function saveConfig() {
+      const config = {
+        xMin: parseInt(document.getElementById('xMin').value),
+        xMax: parseInt(document.getElementById('xMax').value),
+        yMin: parseInt(document.getElementById('yMin').value),
+        yMax: parseInt(document.getElementById('yMax').value)
+      };
+
+      if (config.xMin >= config.xMax) {
+        alert('X Axis: Min must be less than Max');
+        return;
+      }
+      if (config.yMin >= config.yMax) {
+        alert('Y Axis: Min must be less than Max');
+        return;
+      }
+
+      localStorage.setItem('chartConfig', JSON.stringify(config));
+      alert('Config saved!');
+    }
+
+    const saved = localStorage.getItem('chartConfig');
+    if (saved) {
+      const config = JSON.parse(saved);
+      document.getElementById('xMin').value = config.xMin;
+      document.getElementById('xMinRange').value = config.xMin;
+      document.getElementById('xMax').value = config.xMax;
+      document.getElementById('xMaxRange').value = config.xMax;
+      document.getElementById('yMin').value = config.yMin;
+      document.getElementById('yMinRange').value = config.yMin;
+      document.getElementById('yMax').value = config.yMax;
+      document.getElementById('yMaxRange').value = config.yMax;
+      updatePreview();
+    }
+  </script>
+</body>
+</html>

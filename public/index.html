@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Depth-Temperature Curve</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: Arial, sans-serif; margin: 10px; background: #f0f0f0; }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    h1 { margin: 0; color: #333; font-size: 20px; }
+    .nav { display: flex; gap: 5px; }
+    .nav a { padding: 5px 12px; font-size: 14px; background: #2196F3; color: white; text-decoration: none; border-radius: 3px; }
+    .nav a.active { background: #1565C0; }
+    .info { font-size: 14px; color: #666; margin-bottom: 10px; }
+    .chart-container { width: 80%; height: 60%; margin: 0 auto; background: white; padding: 10px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>Depth-Temperature Curve</h1>
+    <div class="nav">
+      <a href="/" class="active">Real-time</a>
+      <a href="/config.html">Config</a>
+      <a href="/history.html">History</a>
+      <a href="#" onclick="logout()">Logout</a>
+    </div>
+  </div>
+  <div class="info" id="info">Waiting for data...</div>
+  <div class="chart-container">
+    <canvas id="waveChart"></canvas>
+  </div>
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const token = localStorage.getItem('token');
+    if (!token) {
+      window.location.href = '/login.html';
+    }
+
+    function logout() {
+      localStorage.removeItem('token');
+      window.location.href = '/login.html';
+    }
+
+    const ctx = document.getElementById('waveChart').getContext('2d');
+    let chart;
+
+    function getSavedConfig() {
+      const saved = localStorage.getItem('chartConfig');
+      return saved ? JSON.parse(saved) : { xMin: 0, xMax: 5000, yMin: 20, yMax: 35 };
+    }
+
+    function createChart(data) {
+      if (chart) chart.destroy();
+      const config = getSavedConfig();
+      chart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: data.map((_, i) => i),
+          datasets: [{
+            label: 'Temperature (°C)',
+            data: data,
+            borderColor: '#2196F3',
+            backgroundColor: 'rgba(33, 150, 243, 0.1)',
+            borderWidth: 1,
+            tension: 0.1,
+            fill: false,
+            pointRadius: 0
+          }]
+        },
+        options: {
+          responsive: true,
+          animation: false,
+          scales: {
+            x: { 
+              type: 'linear',
+              title: { display: true, text: 'Depth (m)' },
+              min: config.xMin,
+              max: config.xMax
+            },
+            y: { 
+              title: { display: true, text: 'Temperature (°C)' },
+              min: config.yMin,
+              max: config.yMax
+            }
+          }
+        },
+        plugins: {
+          tooltip: {
+            filter: function(tooltipItem) {
+              return true;
+            },
+            callbacks: {
+              label: function(context) {
+                return context.parsed.y.toFixed(2) + '   °C      深度: ' + context.parsed.x.toFixed(0) + 'm';
+              }
+            }
+          }
+        }
+      });
+    }
+
+    function updateChart() {
+      const xMin = parseInt(document.getElementById('xMin').value);
+      const xMax = parseInt(document.getElementById('xMax').value);
+      const yMin = parseInt(document.getElementById('yMin').value);
+      const yMax = parseInt(document.getElementById('yMax').value);
+
+      if (xMin >= xMax) return;
+      if (yMin >= yMax) return;
+
+      document.getElementById('xMinVal').textContent = xMin;
+      document.getElementById('xMaxVal').textContent = xMax;
+      document.getElementById('yMinVal').textContent = yMin;
+      document.getElementById('yMaxVal').textContent = yMax;
+
+      chart.options.scales.x.min = xMin;
+      chart.options.scales.x.max = xMax;
+      chart.options.scales.y.min = yMin;
+      chart.options.scales.y.max = yMax;
+      chart.update();
+    }
+
+    async function loadData() {
+      try {
+        const res = await fetch('/api/wave', { headers: { 'Authorization': 'Bearer ' + token } });
+        const data = await res.json();
+        if (data.temps && data.temps.length > 0) {
+          document.getElementById('info').textContent = `Data points: ${data.temps.length} | Depth: 0-5000m | Time: ${data.timestamp}`;
+          createChart(data.temps);
+        }
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    const socket = io();
+
+    socket.on('init', (data) => {
+      if (data.temps && data.temps.length > 0) {
+        document.getElementById('info').textContent = `Data points: ${data.temps.length} | Depth: 0-5000m | Time: ${data.timestamp}`;
+        createChart(data.temps);
+      }
+    });
+
+    socket.on('new-wave', (data) => {
+      document.getElementById('info').textContent = `Data points: ${data.temps.length} | Depth: 0-5000m | Time: ${data.timestamp}`;
+      createChart(data.temps);
+    });
+
+    loadData();
+  </script>
+</body>
+</html>
